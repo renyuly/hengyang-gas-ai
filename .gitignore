@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+venv/
+.venv/
+*.xlsx
+!衡阳燃气客服AI标签体系表.xlsx
+!衡阳燃气客服AI应答依据表.xlsx

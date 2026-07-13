@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>衡阳燃气AI助手</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brandOrange: '#ff7022',
+                        brandBlue: '#2b5fff',
+                        aiBubble: '#e8f3ff',
+                        userBubble: '#95c9ff',
+                        pageBg: '#f7f8fa',
+                        sidebarBg: '#ffffff',
+                        chatBg: '#ffffff'
+                    },
+                    fontFamily: {
+                        sans: ["system-ui", "PingFang SC", "Microsoft YaHei", "sans-serif"]
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .scroll-bar::-webkit-scrollbar { width: 5px; height: 5px; }
+        .scroll-bar::-webkit-scrollbar-thumb { background:#d1d9e6; border-radius:99px; }
+        .scroll-bar::-webkit-scrollbar-track { background:transparent; }
+        .msg-item { transition: all 0.2s ease; }
+        .msg-item:hover { transform: translateY(-1px); box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .sidebar-item { transition: 0.18s all; cursor: pointer; }
+        .sidebar-item:hover { background:#f0f5ff; }
+        .chat-messages { scroll-behavior: smooth; }
+        textarea { resize: none; }
+        @keyframes highlight-flash {
+            0% { background-color: rgba(43, 95, 255, 0.35); }
+            100% { background-color: transparent; }
+        }
+        .highlight-msg {
+            animation: highlight-flash 0.9s ease 1;
+            border-radius: 12px;
+        }
+        .ai-markdown {
+            font-size: 14px;
+            line-height: 1.7;
+            color: #1a1a2e;
+        }
+        .ai-markdown p { margin: 4px 0; }
+        .ai-markdown ul, .ai-markdown ol {
+            padding-left: 20px;
+            margin: 4px 0;
+        }
+        .ai-markdown li { margin: 2px 0; }
+        .ai-markdown strong { font-weight: 600; color: #1a1a2e; }
+        .ai-markdown code {
+            background: rgba(0,0,0,0.06);
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: 13px;
+            font-family: "Consolas", "Monaco", monospace;
+        }
+        .ai-markdown pre {
+            background: #f0f2f5;
+            padding: 10px 14px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-size: 13px;
+            font-family: "Consolas", "Monaco", monospace;
+            margin: 6px 0;
+        }
+        .ai-markdown pre code {
+            background: transparent;
+            padding: 0;
+            font-size: 13px;
+        }
+        .ai-markdown blockquote {
+            border-left: 3px solid #ff7022;
+            padding-left: 12px;
+            margin: 6px 0;
+            color: #555;
+        }
+        .ai-markdown a {
+            color: #2b5fff;
+            text-decoration: none;
+        }
+        .ai-markdown a:hover {
+            text-decoration: underline;
+        }
+        .ai-markdown h1, .ai-markdown h2, .ai-markdown h3 {
+            font-weight: 600;
+            margin: 8px 0 4px 0;
+        }
+        .ai-markdown h1 { font-size: 18px; }
+        .ai-markdown h2 { font-size: 16px; }
+        .ai-markdown h3 { font-size: 15px; }
+
+        .search-wrapper {
+            position: relative;
+        }
+        .search-wrapper .clear-search {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #b0b8c4;
+            cursor: pointer;
+            font-size: 14px;
+            transition: color 0.2s;
+            padding: 4px;
+            display: none;
+        }
+        .search-wrapper .clear-search:hover {
+            color: #ff4d4f;
+        }
+        .search-wrapper .clear-search.visible {
+            display: block;
+        }
+    </style>
+</head>
+<body class="bg-pageBg h-screen overflow-hidden font-sans">
+
+<!-- ============================================================
+     会话ID：每个浏览器自动生成唯一ID，互不干扰
+     ============================================================ -->
+<input type="hidden" id="sessionId" value="">
+
+<div class="flex h-full max-w-[1600px] mx-auto my-4 rounded-xl shadow-lg overflow-hidden bg-white">
+    <!-- ===== 左侧侧边栏 ===== -->
+    <aside class="w-72 border-r border-gray-100 bg-sidebarBg flex flex-col shrink-0">
+        <div class="p-5 border-b border-gray-100">
+            <div class="flex items-center gap-2 mb-1">
+                <i class="fa fa-fire text-brandOrange text-xl"></i>
+                <h2 class="text-lg font-bold text-gray-800">衡阳燃气AI助手
+                    <span class="text-xs bg-brandBlue text-white px-2 py-0.5 rounded-full ml-1">AI</span>
+                </h2>
+            </div>
+            <p class="text-xs text-gray-500 mt-1">24小时在线燃气咨询服务</p>
+        </div>
+
+        <div class="p-4 border-b border-gray-100">
+            <div class="search-wrapper relative">
+                <input type="text" id="sidebarSearch" placeholder="搜索问题、历史对话" class="w-full bg-pageBg rounded-lg pl-9 pr-8 py-2 text-sm outline-none focus:ring-1 focus:ring-brandBlue">
+                <i class="fa fa-search absolute left-3 top-2.5 text-gray-400"></i>
+                <span id="clearSearchBtn" class="clear-search" title="清除搜索内容">✕</span>
+            </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto scroll-bar p-3" id="sidebarList">
+            <div class="mb-5">
+                <h3 class="text-xs text-gray-400 px-2 mb-2 flex items-center gap-1">
+                    <i class="fa fa-history"></i> 历史记录
+                </h3>
+                <div id="historyList"></div>
+            </div>
+
+            <div class="mb-5">
+                <h3 class="text-xs text-gray-400 px-2 mb-2 flex items-center gap-1">
+                    <i class="fa fa-question-circle"></i> 热门常见问题
+                </h3>
+                <div class="sidebar-item px-2 py-2.5 rounded-lg text-sm text-gray-700" data-question="新装开户需要哪些材料">新装开户需要哪些材料</div>
+                <div class="sidebar-item px-2 py-2.5 rounded-lg text-sm text-gray-700" data-question="阶梯燃气收费标准">阶梯燃气收费标准</div>
+                <div class="sidebar-item px-2 py-2.5 rounded-lg text-sm text-gray-700" data-question="燃气欠费停气恢复方法">燃气欠费停气恢复方法</div>
+                <div class="sidebar-item px-2 py-2.5 rounded-lg text-sm text-gray-700" data-question="燃气报警器安装要求">燃气报警器安装要求</div>
+            </div>
+        </div>
+
+        <div class="p-4 border-t border-gray-100">
+            <button id="humanBtn" class="w-full bg-brandOrange text-white py-2.5 rounded-lg flex items-center justify-center gap-2 text-sm font-medium hover:bg-orange-600 transition-colors">
+                <i class="fa fa-phone"></i> 转接人工客服
+            </button>
+            <p class="text-xs text-center text-gray-400 mt-2">客服热线：86777777</p>
+        </div>
+    </aside>
+
+    <!-- ===== 右侧主聊天区域 ===== -->
+    <main class="flex-1 flex flex-col">
+        <div class="h-14 border-b border-gray-100 flex items-center justify-between px-5 shrink-0">
+            <div class="font-medium text-gray-800">💬 在线对话</div>
+            <div class="flex gap-4 text-gray-500 text-sm">
+                <i class="fa fa-refresh cursor-pointer hover:text-brandBlue" id="refreshBtn" title="刷新"></i>
+                <i class="fa fa-trash-o cursor-pointer hover:text-red-500" id="clearBtn" title="清空对话"></i>
+            </div>
+        </div>
+
+        <div class="flex-1 flex flex-col chatBg overflow-hidden">
+            <div id="chatMessages" class="flex-1 overflow-y-auto scroll-bar p-6 space-y-5 chat-messages">
+            </div>
+
+            <div class="px-6 pb-3 flex gap-2 flex-wrap">
+                <button class="quick-btn px-3 py-1.5 border border-gray-200 rounded-full text-xs text-gray-600 hover:bg-brandOrange hover:text-white hover:border-brandOrange transition" data-question="我想新装天然气，需要准备什么材料？">新装开户</button>
+                <button class="quick-btn px-3 py-1.5 border border-gray-200 rounded-full text-xs text-gray-600 hover:bg-brandOrange hover:text-white hover:border-brandOrange transition" data-question="阶梯气价是怎么算的？三档各是多少钱？">阶梯气价</button>
+                <button class="quick-btn px-3 py-1.5 border border-gray-200 rounded-full text-xs text-gray-600 hover:bg-brandOrange hover:text-white hover:border-brandOrange transition" data-question="闻到煤气味了，我该怎么办？">燃气泄漏</button>
+                <button class="quick-btn px-3 py-1.5 border border-gray-200 rounded-full text-xs text-gray-600 hover:bg-brandOrange hover:text-white hover:border-brandOrange transition" data-question="怎么预约上门安检？">预约安检</button>
+                <button class="quick-btn px-3 py-1.5 border border-gray-200 rounded-full text-xs text-gray-600 hover:bg-brandOrange hover:text-white hover:border-brandOrange transition" id="clearChatBtn">清空对话</button>
+            </div>
+
+            <div class="px-6 pb-6">
+                <div class="flex items-center gap-3 bg-pageBg rounded-xl p-3">
+                    <textarea id="msgInput" rows="2" placeholder="输入您的燃气相关问题，Enter发送消息" class="flex-1 bg-white border border-gray-200 rounded-lg px-3 py-2 resize-none text-sm outline-none focus:ring-1 focus:ring-brandBlue focus:border-brandBlue scroll-bar"></textarea>
+                    <button id="sendBtn" class="bg-brandBlue text-white px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-600 transition-colors">发送</button>
+                </div>
+                <div class="text-center text-xs text-gray-400 mt-2">
+                    紧急故障可直接 <span id="footerHuman" class="text-brandOrange cursor-pointer font-medium">转接人工客服</span> | 热线：86777777
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script>
+    // ============================================================
+    // 🔑 核心：生成唯一会话ID（每个浏览器独立）
+    // ============================================================
+    function generateSessionId() {
+        let sid = sessionStorage.getItem('chat_session_id');
+        if (!sid) {
+            sid = 'session_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
+            sessionStorage.setItem('chat_session_id', sid);
+        }
+        return sid;
+    }
+
+    // 设置 sessionId
+    document.getElementById('sessionId').value = generateSessionId();
+    console.log('🆔 会话ID:', document.getElementById('sessionId').value);
+
+    // ============================================================
+    // 全局变量
+    // ============================================================
+    const sessionId = document.getElementById('sessionId').value;
+    let messageCounter = 0;
+    let historyMessages = [];
+
+    // ============================================================
+    // DOM 元素
+    // ============================================================
+    const chatMessages = document.getElementById('chatMessages');
+    const msgInput = document.getElementById('msgInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const clearChatBtn = document.getElementById('clearChatBtn');
+    const humanBtn = document.getElementById('humanBtn');
+    const footerHuman = document.getElementById('footerHuman');
+    const sidebarSearch = document.getElementById('sidebarSearch');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+    const historyList = document.getElementById('historyList');
+
+    // ============================================================
+    // 工具函数
+    // ============================================================
+    function generateMsgId() {
+        return 'msg-' + (++messageCounter);
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    function renderMarkdown(text) {
+        if (!text) return '';
+        try {
+            return marked.parse(text);
+        } catch (e) {
+            console.warn('Markdown 解析失败：', e);
+            return escapeHtml(text);
+        }
+    }
+
+    // ============================================================
+    // 核心函数：发送消息
+    // ============================================================
+    async function sendMessage() {
+        const message = msgInput.value.trim();
+        if (!message) return;
+
+        msgInput.value = '';
+        sendBtn.disabled = true;
+        sendBtn.textContent = '发送中...';
+
+        const userMsgId = generateMsgId();
+        addMessage('user', message, userMsgId);
+
+        try {
+            const response = await fetch('/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message, session_id: sessionId })
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                const aiMsgId = generateMsgId();
+                addMessage('assistant', data.response, aiMsgId);
+                loadHistoryList();
+            } else {
+                const errorMsgId = generateMsgId();
+                addMessage('assistant', '❌ ' + (data.error || '请求失败，请稍后重试'), errorMsgId);
+            }
+        } catch (error) {
+            console.error('发送消息失败：', error);
+            const errorMsgId = generateMsgId();
+            addMessage('assistant', '❌ 网络异常，请检查连接后重试', errorMsgId);
+        } finally {
+            sendBtn.disabled = false;
+            sendBtn.textContent = '发送';
+        }
+    }
+
+    // ============================================================
+    // 添加消息
+    // ============================================================
+    function addMessage(role, content, msgId) {
+        const now = new Date();
+        const timeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+
+        let html = '';
+        if (role === 'user') {
+            html = `
+                <div class="msg-item flex justify-end" id="${msgId}">
+                    <div class="max-w-[75%]">
+                        <div class="bg-userBubble text-gray-900 px-4 py-2.5 rounded-xl rounded-tr-none text-sm leading-relaxed">
+                            ${escapeHtml(content)}
+                        </div>
+                        <div class="text-[10px] text-gray-400 mt-1 text-right">${timeStr}</div>
+                    </div>
+                </div>
+            `;
+        } else {
+            const renderedHtml = renderMarkdown(content);
+            html = `
+                <div class="msg-item flex justify-start" id="${msgId}">
+                    <div class="max-w-[75%] flex gap-2">
+                        <div class="w-8 h-8 rounded-full bg-brandOrange text-white flex items-center justify-center shrink-0">
+                            <i class="fa fa-fire"></i>
+                        </div>
+                        <div>
+                            <div class="bg-aiBubble text-gray-800 px-4 py-3 rounded-xl rounded-tl-none ai-markdown">
+                                ${renderedHtml}
+                            </div>
+                            <div class="text-[10px] text-gray-400 mt-1">衡阳燃气AI助手 ${timeStr}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        chatMessages.insertAdjacentHTML('beforeend', html);
+
+        if (role === 'user') {
+            historyMessages.push({ msgId: msgId, question: content });
+        }
+
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    // ============================================================
+    // 加载历史记录列表
+    // ============================================================
+    async function loadHistoryList() {
+        try {
+            const response = await fetch(`/api/history?session_id=${sessionId}`);
+            const data = await response.json();
+            const history = data.history || [];
+
+            const userQuestions = history
+                .filter(item => item.role === 'user')
+                .map(item => item.content)
+                .slice(-10)
+                .reverse();
+
+            let displayItems = [];
+            if (historyMessages.length > 0) {
+                const seen = new Set();
+                const reversed = [...historyMessages].reverse();
+                for (const item of reversed) {
+                    if (!seen.has(item.question)) {
+                        seen.add(item.question);
+                        displayItems.push(item);
+                        if (displayItems.length >= 10) break;
+                    }
+                }
+            } else {
+                userQuestions.forEach(q => {
+                    displayItems.push({ msgId: null, question: q });
+                });
+            }
+
+            if (displayItems.length === 0) {
+                historyList.innerHTML = `
+                    <div class="text-xs text-gray-400 px-2 py-2">暂无历史记录</div>
+                `;
+                return;
+            }
+
+            let html = '';
+            displayItems.forEach(item => {
+                const shortQ = item.question.length > 20 ? item.question.substring(0, 20) + '...' : item.question;
+                html += `<div class="sidebar-item px-2 py-2.5 rounded-lg text-sm text-gray-700" data-msgid="${item.msgId || ''}" data-question="${escapeHtml(item.question)}">${escapeHtml(shortQ)}</div>`;
+            });
+            historyList.innerHTML = html;
+
+            document.querySelectorAll('#historyList .sidebar-item').forEach(el => {
+                el.addEventListener('click', function() {
+                    const msgId = this.dataset.msgid;
+                    const question = this.dataset.question;
+
+                    if (msgId) {
+                        const targetElement = document.getElementById(msgId);
+                        if (targetElement) {
+                            targetElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            targetElement.classList.add('highlight-msg');
+                            setTimeout(() => {
+                                targetElement.classList.remove('highlight-msg');
+                            }, 1000);
+                        } else {
+                            msgInput.value = question;
+                            msgInput.focus();
+                        }
+                    } else {
+                        msgInput.value = question;
+                        msgInput.focus();
+                    }
+                });
+            });
+
+        } catch (error) {
+            console.error('加载历史记录失败：', error);
+        }
+    }
+
+    // ============================================================
+    // 清空对话
+    // ============================================================
+    async function clearChat() {
+        if (!confirm('确定要清空所有对话吗？')) return;
+
+        try {
+            await fetch('/api/clear', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ session_id: sessionId })
+            });
+
+            chatMessages.innerHTML = '';
+            historyMessages = [];
+            messageCounter = 0;
+            loadHistoryList();
+            msgInput.value = '';
+
+        } catch (error) {
+            console.error('清空对话失败：', error);
+        }
+    }
+
+    // ============================================================
+    // 搜索框清除
+    // ============================================================
+    function updateClearSearchBtn() {
+        const hasText = sidebarSearch.value.length > 0;
+        clearSearchBtn.classList.toggle('visible', hasText);
+    }
+
+    function clearSearchText() {
+        sidebarSearch.value = '';
+        updateClearSearchBtn();
+        sidebarSearch.dispatchEvent(new Event('input'));
+        sidebarSearch.focus();
+    }
+
+    // ============================================================
+    // 事件绑定
+    // ============================================================
+
+    sendBtn.addEventListener('click', sendMessage);
+
+    msgInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+
+    clearBtn.addEventListener('click', clearChat);
+    clearChatBtn.addEventListener('click', clearChat);
+
+    refreshBtn.addEventListener('click', function() {
+        loadHistoryList();
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    });
+
+    function setHumanQuestion() {
+        msgInput.value = '转人工客服';
+        msgInput.focus();
+        sendMessage();
+    }
+    humanBtn.addEventListener('click', setHumanQuestion);
+    footerHuman.addEventListener('click', setHumanQuestion);
+
+    sidebarSearch.addEventListener('input', function() {
+        updateClearSearchBtn();
+        const keyword = this.value.toLowerCase();
+        document.querySelectorAll('#sidebarList .sidebar-item').forEach(el => {
+            const text = el.textContent.toLowerCase();
+            el.style.display = text.includes(keyword) ? 'block' : 'none';
+        });
+    });
+
+    clearSearchBtn.addEventListener('click', clearSearchText);
+
+    document.querySelectorAll('.quick-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const question = this.dataset.question;
+            if (question) {
+                msgInput.value = question;
+                msgInput.focus();
+            }
+        });
+    });
+
+    document.querySelectorAll('#sidebarList .sidebar-item[data-question]').forEach(el => {
+        el.addEventListener('click', function() {
+            msgInput.value = this.dataset.question;
+            msgInput.focus();
+        });
+    });
+
+    // ============================================================
+    // 初始化
+    // ============================================================
+    loadHistoryList();
+    msgInput.focus();
+    updateClearSearchBtn();
+
+    console.log('🚀 衡阳燃气AI助手已启动！');
+    console.log('📚 知识库已加载');
+    console.log('🆔 会话ID:', sessionId);
+</script>
+
+</body>
+</html>
